@@ -100,7 +100,7 @@ export default function App() {
       }
     })();
     return () => { alive = false; };
-  }, [loading, activeProfile?.id]);
+  }, [loading, data.activeProfileId]);
 
   useEffect(() => {
     if (!sharing) return;
