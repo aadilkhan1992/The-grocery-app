@@ -55,7 +55,7 @@ export async function discoverHousehold(timeoutMs = 3500): Promise<{ host: strin
     };
     const timer = setTimeout(() => finish(null), timeoutMs);
     try {
-      socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      socket = dgram.createSocket({ type: 'udp4', reusePort: true });
       socket.on('error', () => finish(null));
       socket.on('message', (message: any, remote: any) => {
         try {
