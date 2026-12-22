@@ -247,6 +247,7 @@ const styles = StyleSheet.create({
   profilePanel: { marginHorizontal: 20, padding: 14, backgroundColor: palette.white, borderRadius: 16, borderWidth: 1, borderColor: palette.line, marginBottom: 8 },
   panelTitle: { color: palette.ink, fontWeight: '800', marginBottom: 8 },
   profileOption: { paddingVertical: 8 },
+  bodyText: { color: palette.ink, fontSize: 14, fontWeight: '600' },
   inlineProfile: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 8 },
   profileInput: { flex: 1, marginBottom: 0 },
   smallButton: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: palette.green, borderRadius: 11 },
