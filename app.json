@@ -9,7 +9,12 @@
     "android": {
       "package": "com.aadilkhan.smartgrocery",
       "versionCode": 1,
-      "permissions": []
+      "permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE",
+        "ACCESS_WIFI_STATE",
+        "CHANGE_WIFI_MULTICAST_STATE"
+      ]
     },
     "ios": {
       "bundleIdentifier": "com.aadilkhan.smartgrocery",
