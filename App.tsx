@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
+import { joinLanHost, pushLanData, startLanHost, stopLanHost, updateLanHostData } from './src/lanSync';
 
 type Profile = { id: string; name: string };
 type GroceryItem = {
@@ -32,6 +33,11 @@ export default function App() {
   const [quantity, setQuantity] = useState('');
   const [note, setNote] = useState('');
   const [showProfileTools, setShowProfileTools] = useState(false);
+  const [sharing, setSharing] = useState<{ role: 'host' | 'guest'; host: string; pin: string } | null>(null);
+  const [pairAddress, setPairAddress] = useState('');
+  const [pairPin, setPairPin] = useState('');
+  const [sharingBusy, setSharingBusy] = useState(false);
+  const [sharingMessage, setSharingMessage] = useState('Not sharing yet');
 
   useEffect(() => {
     let alive = true;
@@ -65,6 +71,29 @@ export default function App() {
     return () => subscription.remove();
   }, []);
 
+  useEffect(() => {
+    if (!sharing) return;
+    let alive = true;
+    if (sharing.role === 'host') updateLanHostData(data);
+    else pushLanData(sharing.host, sharing.pin, data).catch(() => {
+      if (alive) setSharingMessage('Connection interrupted — trying to reconnect');
+    });
+    const poll = sharing.role === 'guest' ? setInterval(async () => {
+      try {
+        const remote = await joinLanHost(sharing.host, sharing.pin);
+        if (alive) {
+          setData(current => JSON.stringify(current) === JSON.stringify(remote) ? current : remote);
+          setSharingMessage('Connected · changes sync automatically');
+        }
+      } catch {
+        if (alive) setSharingMessage('Reconnecting… keep both phones on the same Wi-Fi');
+      }
+    }, 2000) : null;
+    return () => { alive = false; if (poll) clearInterval(poll); };
+  }, [sharing, data]);
+
+  useEffect(() => () => stopLanHost(), []);
+
   const activeProfile = data.profiles.find(p => p.id === data.activeProfileId) ?? null;
   const grouped = useMemo(() => {
     const groups: Record<string, GroceryItem[]> = {};
@@ -82,6 +111,46 @@ export default function App() {
     return { ...current, items: current.items.filter(item =>
       !item.purchased || !item.purchasedAt || item.purchasedAt >= cutoff
     ) };
+  }
+
+  async function createHousehold() {
+    if (sharingBusy) return;
+    setSharingBusy(true);
+    const pin = Math.floor(100000 + Math.random() * 900000).toString();
+    try {
+      const ip = await startLanHost(pin, data, remote => setData(remote));
+      setSharing({ role: 'host', host: ip, pin });
+      setSharingMessage('Household is ready for another phone to join');
+    } catch (error: any) {
+      Alert.alert('Could not start sharing', error?.message || 'Check that Wi-Fi is enabled and try again.');
+    } finally { setSharingBusy(false); }
+  }
+
+  async function joinHousehold() {
+    if (sharingBusy) return;
+    const host = pairAddress.trim();
+    const pin = pairPin.trim();
+    if (!host || !/^\d{6}$/.test(pin)) {
+      Alert.alert('Enter connection details', 'Enter the host phone’s Wi-Fi IP address and its 6-digit PIN.');
+      return;
+    }
+    setSharingBusy(true);
+    try {
+      const remote = await joinLanHost(host, pin);
+      setData(remote);
+      setSharing({ role: 'guest', host, pin });
+      setSharingMessage('Connected · changes sync automatically');
+      setPairAddress('');
+      setPairPin('');
+    } catch (error: any) {
+      Alert.alert('Could not join household', error?.message || 'Check both phones are on the same Wi-Fi.');
+    } finally { setSharingBusy(false); }
+  }
+
+  function leaveHousehold() {
+    if (sharing?.role === 'host') stopLanHost();
+    setSharing(null);
+    setSharingMessage('Not sharing yet');
   }
 
   function addProfile() {
@@ -217,9 +286,28 @@ export default function App() {
           </View>)
         }
         <View style={styles.syncCard}>
-          <Text style={styles.syncTitle}>Household sharing</Text>
-          <Text style={styles.syncCopy}>This first build keeps data on this phone. Secure Wi-Fi pairing and device-to-device sync are not enabled yet, so other phones will not see this list.</Text>
-          <Text style={styles.syncStatus}>LOCAL STORAGE ONLY</Text>
+          <Text style={styles.syncTitle}>Household Wi-Fi sharing</Text>
+          <Text style={styles.syncCopy}>Share this grocery list with another Android phone on the same Wi-Fi network. One phone hosts the list; the other joins with its address and PIN.</Text>
+          {sharing ? <>
+            <View style={styles.connectionBadge}><View style={styles.dot} /><Text style={styles.connectionText}>{sharing.role === 'host' ? 'HOSTING HOUSEHOLD' : 'JOINED HOUSEHOLD'}</Text></View>
+            {sharing.role === 'host' ? <>
+              <Text style={styles.shareLabel}>Wi-Fi address</Text>
+              <Text selectable style={styles.shareValue}>{sharing.host}:43127</Text>
+              <Text style={styles.shareLabel}>Pairing PIN</Text>
+              <Text selectable style={styles.pinValue}>{sharing.pin}</Text>
+              <Text style={styles.syncCopy}>On the other phone, choose “Join household” and enter this address and PIN.</Text>
+            </> : <Text style={styles.syncCopy}>Connected to {sharing.host}. Changes are shared automatically while both phones remain on this network.</Text>}
+            <Text style={styles.connectionText}>{sharingMessage}</Text>
+            <Pressable style={styles.secondaryButton} onPress={leaveHousehold}><Text style={styles.secondaryButtonText}>{sharing.role === 'host' ? 'Stop sharing' : 'Leave household'}</Text></Pressable>
+          </> : <>
+            <Text style={styles.syncStatus}>{sharingMessage.toUpperCase()}</Text>
+            <Pressable style={styles.primaryButton} onPress={createHousehold} disabled={sharingBusy}><Text style={styles.primaryButtonText}>{sharingBusy ? 'Starting…' : '＋  Create household on this phone'}</Text></Pressable>
+            <View style={styles.joinDivider}><View style={styles.joinLine} /><Text style={styles.joinOr}>OR JOIN AN EXISTING HOUSEHOLD</Text><View style={styles.joinLine} /></View>
+            <TextInput value={pairAddress} onChangeText={setPairAddress} placeholder="Host Wi-Fi address (e.g. 192.168.1.25)" placeholderTextColor="#98A39C" style={styles.input} autoCapitalize="none" keyboardType="decimal-pad" />
+            <TextInput value={pairPin} onChangeText={setPairPin} placeholder="6-digit pairing PIN" placeholderTextColor="#98A39C" style={styles.input} keyboardType="number-pad" maxLength={6} />
+            <Pressable style={styles.secondaryButton} onPress={joinHousehold} disabled={sharingBusy}><Text style={styles.secondaryButtonText}>{sharingBusy ? 'Joining…' : 'Join household'}</Text></Pressable>
+          </>}
+          <Text style={styles.bottomNote}>Both phones must use the same trusted Wi-Fi network. Keep the host app open. Local Wi-Fi traffic is not encrypted; use this only on a network you trust.</Text>
         </View>
         <Text style={styles.bottomNote}>Purchased items are cleared after midnight when the app is next opened or returns to the foreground. The phone's operating system may delay background cleanup.</Text>
       </ScrollView>
@@ -298,5 +386,15 @@ const styles = StyleSheet.create({
   syncTitle: { color: palette.ink, fontWeight: '800', fontSize: 14 },
   syncCopy: { color: '#63717B', fontSize: 12, lineHeight: 18, marginTop: 5 },
   syncStatus: { color: '#526A7B', fontSize: 9, fontWeight: '800', letterSpacing: 1.2, marginTop: 9 },
+  connectionBadge: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12, backgroundColor: '#D7E9DC', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 20, alignSelf: 'flex-start' },
+  connectionText: { color: palette.green, fontSize: 10, fontWeight: '800', marginTop: 8 },
+  shareLabel: { color: palette.muted, fontSize: 11, fontWeight: '700', marginTop: 13 },
+  shareValue: { color: palette.ink, fontSize: 17, fontWeight: '800', marginTop: 4 },
+  pinValue: { color: palette.green, fontSize: 30, fontWeight: '900', letterSpacing: 5, marginTop: 3 },
+  secondaryButton: { borderWidth: 1, borderColor: palette.green, paddingVertical: 12, borderRadius: 12, alignItems: 'center', marginTop: 12, backgroundColor: palette.white },
+  secondaryButtonText: { color: palette.green, fontSize: 13, fontWeight: '800' },
+  joinDivider: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 18 },
+  joinLine: { height: 1, flex: 1, backgroundColor: '#D6DEE3' },
+  joinOr: { color: palette.muted, fontSize: 9, fontWeight: '800', letterSpacing: 0.7 },
   bottomNote: { color: palette.muted, fontSize: 10, lineHeight: 15, textAlign: 'center', marginTop: 14, paddingHorizontal: 8 }
 });
