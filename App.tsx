@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
   checkDone: { backgroundColor: palette.green, borderColor: palette.green },
   checkMark: { color: palette.white, fontSize: 14, fontWeight: '900' },
   itemMain: { flex: 1 },
-  itemName: { color: palette.ink, fontSize: 14, fontWeight: '650' },
+  itemName: { color: palette.ink, fontSize: 14, fontWeight: '600' },
   itemPurchased: { color: '#929C95', textDecorationLine: 'line-through' },
   itemMeta: { color: palette.muted, fontSize: 11, marginTop: 3 },
   itemBy: { color: '#9AA59E', fontSize: 10, marginTop: 3 },
