@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Platform,
   Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
-import { joinLanHost, pushLanData, startLanHost, stopLanHost, updateLanHostData } from './src/lanSync';
+import { discoverHousehold, joinLanHost, pushLanData, startLanHost, stopLanHost, updateLanHostData } from './src/lanSync';
 
 type Profile = { id: string; name: string };
 type GroceryItem = {
@@ -15,6 +15,7 @@ type GroceryItem = {
 type AppData = { profiles: Profile[]; activeProfileId: string | null; items: GroceryItem[] };
 const STORAGE_KEY = 'smart-grocery-data-v1';
 const STORE_SUGGESTIONS = ['Walmart', 'Costco', 'Amazon', 'No Frills', 'Loblaws', 'Metro', 'Other'];
+const QUICK_ITEMS = ['🥛 Milk', '🥚 Eggs', '🍞 Bread', '🍌 Bananas', '🧀 Cheese', '🍎 Apples', '🥑 Avocado', '🍗 Chicken'];
 const EMPTY: AppData = { profiles: [], activeProfileId: null, items: [] };
 const palette = {
   ink: '#17231D', muted: '#718078', green: '#216B4B', greenLight: '#E7F2EB',
@@ -37,7 +38,8 @@ export default function App() {
   const [pairAddress, setPairAddress] = useState('');
   const [pairPin, setPairPin] = useState('');
   const [sharingBusy, setSharingBusy] = useState(false);
-  const [sharingMessage, setSharingMessage] = useState('Not sharing yet');
+  const [sharingMessage, setSharingMessage] = useState('Finding your household…');
+  const autoConnectStarted = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -70,6 +72,35 @@ export default function App() {
     });
     return () => subscription.remove();
   }, []);
+
+  useEffect(() => {
+    if (loading || !activeProfile || autoConnectStarted.current || sharing) return;
+    autoConnectStarted.current = true;
+    let alive = true;
+    (async () => {
+      try {
+        await new Promise(resolve => setTimeout(resolve, 450 + Math.random() * 900));
+        const found = await discoverHousehold(3500);
+        if (!alive) return;
+        if (found) {
+          const remote = await joinLanHost(found.host, found.pin);
+          if (!alive) return;
+          setData(remote);
+          setSharing({ role: 'guest', host: found.host, pin: found.pin });
+          setSharingMessage('Connected automatically · live household list');
+        } else {
+          const pin = Math.floor(100000 + Math.random() * 900000).toString();
+          const ip = await startLanHost(pin, data, remote => setData(remote));
+          if (!alive) { stopLanHost(); return; }
+          setSharing({ role: 'host', host: ip, pin });
+          setSharingMessage('Household ready · waiting for another phone');
+        }
+      } catch (error: any) {
+        if (alive) setSharingMessage(error?.message || 'Could not start Wi-Fi sharing. Your list is still saved on this phone.');
+      }
+    })();
+    return () => { alive = false; };
+  }, [loading, activeProfile?.id]);
 
   useEffect(() => {
     if (!sharing) return;
@@ -166,6 +197,13 @@ export default function App() {
     setProfileName('');
   }
 
+  function addQuickItem(label: string) {
+    const cleanName = label.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
+    if (!activeProfile || !cleanName) return;
+    const item: GroceryItem = { id: makeId(), name: cleanName, store, quantity: '', note: '', addedBy: activeProfile.name, purchased: false, purchasedAt: null, createdAt: Date.now() };
+    setData(current => ({ ...current, items: [...current.items, item] }));
+  }
+
   function addItem() {
     if (!activeProfile) return;
     const cleanName = itemName.trim();
@@ -248,13 +286,17 @@ export default function App() {
         <View style={styles.summaryDivider} />
         <View><Text style={styles.summaryNumber}>{purchased}</Text><Text style={styles.summaryLabel}>PURCHASED</Text></View>
         <View style={styles.summarySpacer} />
-        <View style={styles.localBadge}><View style={styles.dot} /><Text style={styles.localBadgeText}>On this device</Text></View>
+        <View style={styles.localBadge}><View style={styles.dot} /><Text style={styles.localBadgeText}>{sharing ? "Household live" : "Auto-connecting"}</Text></View>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.addCard}>
           <Text style={styles.sectionTitle}>Add an item</Text>
-          <TextInput value={itemName} onChangeText={setItemName} placeholder="What do you need?" placeholderTextColor="#98A39C" style={styles.input} returnKeyType="next" />
+          <TextInput value={itemName} onChangeText={setItemName} placeholder="What do you need?" placeholderTextColor="#98A39C" style={styles.input} returnKeyType="done" onSubmitEditing={addItem} />
+          <Text style={styles.quickLabel}>QUICK ADD</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {QUICK_ITEMS.map(option => <Pressable key={option} onPress={() => addQuickItem(option)} style={styles.quickChip}><Text style={styles.quickChipText}>{option}</Text></Pressable>)}
+          </ScrollView>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
             {STORE_SUGGESTIONS.map(option => <Pressable key={option} onPress={() => setStore(option)} style={[styles.chip, store === option && styles.chipSelected]}><Text style={[styles.chipText, store === option && styles.chipTextSelected]}>{option}</Text></Pressable>)}
           </ScrollView>
@@ -286,28 +328,19 @@ export default function App() {
           </View>)
         }
         <View style={styles.syncCard}>
-          <Text style={styles.syncTitle}>Household Wi-Fi sharing</Text>
-          <Text style={styles.syncCopy}>Share this grocery list with another Android phone on the same Wi-Fi network. One phone hosts the list; the other joins with its address and PIN.</Text>
+          <Text style={styles.syncTitle}>🏡 Your household</Text>
+          <Text style={styles.syncCopy}>Smart Grocery automatically looks for another phone on your Wi-Fi. No address or PIN needed.</Text>
           {sharing ? <>
-            <View style={styles.connectionBadge}><View style={styles.dot} /><Text style={styles.connectionText}>{sharing.role === 'host' ? 'HOSTING HOUSEHOLD' : 'JOINED HOUSEHOLD'}</Text></View>
-            {sharing.role === 'host' ? <>
-              <Text style={styles.shareLabel}>Wi-Fi address</Text>
-              <Text selectable style={styles.shareValue}>{sharing.host}:43127</Text>
-              <Text style={styles.shareLabel}>Pairing PIN</Text>
-              <Text selectable style={styles.pinValue}>{sharing.pin}</Text>
-              <Text style={styles.syncCopy}>On the other phone, choose “Join household” and enter this address and PIN.</Text>
-            </> : <Text style={styles.syncCopy}>Connected to {sharing.host}. Changes are shared automatically while both phones remain on this network.</Text>}
+            <View style={styles.connectionBadge}><View style={styles.dot} /><Text style={styles.connectionText}>CONNECTED AUTOMATICALLY</Text></View>
+            <Text style={styles.syncCopy}>This phone is {sharing.role === 'host' ? 'sharing' : 'connected to'} the household list. Changes sync while both phones are on the same Wi-Fi.</Text>
             <Text style={styles.connectionText}>{sharingMessage}</Text>
-            <Pressable style={styles.secondaryButton} onPress={leaveHousehold}><Text style={styles.secondaryButtonText}>{sharing.role === 'host' ? 'Stop sharing' : 'Leave household'}</Text></Pressable>
+            <Pressable style={styles.secondaryButton} onPress={leaveHousehold}><Text style={styles.secondaryButtonText}>Disconnect this phone</Text></Pressable>
           </> : <>
             <Text style={styles.syncStatus}>{sharingMessage.toUpperCase()}</Text>
-            <Pressable style={styles.primaryButton} onPress={createHousehold} disabled={sharingBusy}><Text style={styles.primaryButtonText}>{sharingBusy ? 'Starting…' : '＋  Create household on this phone'}</Text></Pressable>
-            <View style={styles.joinDivider}><View style={styles.joinLine} /><Text style={styles.joinOr}>OR JOIN AN EXISTING HOUSEHOLD</Text><View style={styles.joinLine} /></View>
-            <TextInput value={pairAddress} onChangeText={setPairAddress} placeholder="Host Wi-Fi address (e.g. 192.168.1.25)" placeholderTextColor="#98A39C" style={styles.input} autoCapitalize="none" keyboardType="decimal-pad" />
-            <TextInput value={pairPin} onChangeText={setPairPin} placeholder="6-digit pairing PIN" placeholderTextColor="#98A39C" style={styles.input} keyboardType="number-pad" maxLength={6} />
-            <Pressable style={styles.secondaryButton} onPress={joinHousehold} disabled={sharingBusy}><Text style={styles.secondaryButtonText}>{sharingBusy ? 'Joining…' : 'Join household'}</Text></Pressable>
+            <ActivityIndicator size="small" color={palette.green} style={{ marginTop: 10 }} />
+            <Text style={styles.syncCopy}>Your list works offline too. If your router blocks device discovery, use a non-guest Wi-Fi network.</Text>
           </>}
-          <Text style={styles.bottomNote}>Both phones must use the same trusted Wi-Fi network. Keep the host app open. Local Wi-Fi traffic is not encrypted; use this only on a network you trust.</Text>
+          <Text style={styles.bottomNote}>Both phones must use the same trusted Wi-Fi. Keep the household app open. Sharing is local to your network and is not encrypted.</Text>
         </View>
         <Text style={styles.bottomNote}>Purchased items are cleared after midnight when the app is next opened or returns to the foreground. The phone's operating system may delay background cleanup.</Text>
       </ScrollView>
@@ -353,6 +386,9 @@ const styles = StyleSheet.create({
   sectionTitle: { color: palette.ink, fontSize: 17, fontWeight: '800' },
   input: { backgroundColor: '#F8FAF8', borderWidth: 1, borderColor: palette.line, borderRadius: 11, paddingHorizontal: 13, paddingVertical: 12, fontSize: 14, color: palette.ink, marginTop: 11 },
   chips: { gap: 7, paddingTop: 10, paddingBottom: 1 },
+  quickLabel: { color: palette.muted, fontSize: 9, fontWeight: "800", letterSpacing: 1.2, marginTop: 14 },
+  quickChip: { borderWidth: 1, borderColor: "#DDE8E0", paddingHorizontal: 12, paddingVertical: 9, borderRadius: 18, backgroundColor: "#F3F8F4" },
+  quickChipText: { color: palette.green, fontSize: 12, fontWeight: "700" },
   chip: { borderWidth: 1, borderColor: palette.line, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 18, backgroundColor: palette.white },
   chipSelected: { borderColor: palette.green, backgroundColor: palette.greenLight },
   chipText: { color: palette.muted, fontSize: 11, fontWeight: '600' },
