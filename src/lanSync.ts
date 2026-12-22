@@ -1,5 +1,6 @@
 import TcpSocket from 'react-native-tcp-socket';
 import dgram from 'react-native-udp';
+import { Buffer } from 'buffer';
 import * as Network from 'expo-network';
 
 export type LanPayload = {
@@ -27,7 +28,7 @@ function reply(socket: any, value: unknown) {
 
 function startDiscoveryServer(pin: string, ip: string) {
   try {
-    const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    const socket = dgram.createSocket({ type: 'udp4', reusePort: true });
     discoveryServer = socket;
     socket.on('message', (message: any, remote: any) => {
       if (message.toString() !== DISCOVERY_MESSAGE) return;
