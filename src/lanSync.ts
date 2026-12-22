@@ -37,8 +37,8 @@ export async function startLanHost(
     const nextServer = TcpSocket.createServer(socket => {
       let buffer = '';
       socket.setEncoding('utf8');
-      socket.on('data', (chunk: string) => {
-        buffer += chunk;
+      socket.on('data', (chunk: string | Buffer) => {
+        buffer += chunk.toString();
         const newline = buffer.indexOf('\n');
         if (newline < 0) return;
         try {
@@ -88,8 +88,8 @@ function requestHost(host: string, pin: string, action: 'get' | 'set', data?: La
       finish(new Error('Could not reach the household phone. Check the Wi-Fi address and try again.'));
     }, 7000);
     socket.setEncoding('utf8');
-    socket.on('data', (chunk: string) => {
-      buffer += chunk;
+    socket.on('data', (chunk: string | Buffer) => {
+      buffer += chunk.toString();
       const newline = buffer.indexOf('\n');
       if (newline < 0) return;
       try {
