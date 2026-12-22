@@ -1,0 +1,41 @@
+name: Smart Grocery Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    name: Validate and build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Set up Expo and EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Link EAS project
+        run: eas init --force --non-interactive
+
+      - name: Type-check application
+        run: npm run typecheck
+
+      - name: Start Android APK cloud build
+        run: eas build --platform android --profile preview --non-interactive --no-wait
