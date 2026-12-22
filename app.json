@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Smart Grocery",
+    "slug": "smart-grocery",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.aadilkhan.smartgrocery",
+      "versionCode": 1,
+      "permissions": []
+    },
+    "ios": {
+      "bundleIdentifier": "com.aadilkhan.smartgrocery",
+      "supportsTablet": true
+    }
+  }
+}
