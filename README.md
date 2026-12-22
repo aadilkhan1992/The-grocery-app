@@ -1,23 +1,42 @@
 # Smart Grocery
 
-A local-first grocery list app for Android and iOS. The intended household mode is peer-to-peer sync over the same Wi-Fi network, with no hosted grocery-data server and no permanently designated primary phone.
+A local-first grocery list app for Android and iOS.
 
-## Product requirements
-- Add grocery items with a store, quantity, and optional note.
-- Group the active list by store (for example Walmart, Costco, and Amazon).
-- Mark items purchased with a checkbox and strike-through treatment.
-- Remove purchased items during the next app foreground/startup cleanup. Mobile operating systems do not guarantee an exact midnight background execution time.
-- Keep each device's data locally and allow household members to contribute from multiple devices on the same Wi-Fi network.
-- Keep battery use low by avoiding continuous polling and syncing only on meaningful events / foreground activity.
+## First app increment
 
-## Current status
-This repository has been initialized for the app rebuild. The earlier React Native source ZIP was a prototype, not a production-ready or installable app. It must not be treated as a secure household release: its PIN hash is a placeholder, peer traffic is unauthenticated, its native project folders are missing, and its sync/cleanup behavior needs correction and testing.
+The repository now contains an Expo React Native application with:
+- Local device profiles and profile switching.
+- Grocery items with store, quantity, and optional note.
+- Lists grouped by store (including Walmart, Costco, and Amazon suggestions).
+- Purchased checkboxes, strike-through styling, and purchased items sorted below active items.
+- Local persistence on the phone.
+- Purchased-item cleanup after midnight when the app is next opened or returns to the foreground.
 
-## Build target
-Use Expo prebuild / EAS cloud builds so Android APKs can be built without a local Mac. Android APK distribution can be done directly for testing. Physical iPhone distribution requires Apple signing credentials; normal TestFlight distribution requires Apple Developer Program membership.
+## Important current limitations
 
-## Privacy and networking
-The app is designed to keep grocery data on household devices. Peer discovery and transfer should be limited to the local network and protected with explicit household pairing and authenticated messages before a release build is considered safe. Do not expose an unauthenticated TCP listener to the LAN.
+This is an **initial local-only app increment**, not yet the complete household-sharing product:
+- Profiles and grocery data exist only on the current device.
+- Secure peer-to-peer Wi-Fi pairing and device sync are not implemented or enabled. Another phone will not see this list.
+- Exact midnight cleanup is not guaranteed by Android or iOS. Cleanup runs on launch/foreground after midnight.
+- This code has been committed but has not yet been dependency-installed, type-checked, tested on a physical phone, or cloud-built. Do not treat it as a verified installable APK yet.
 
-## Development status
-See `docs/PRODUCT_SPEC.md`, `docs/SECURITY.md`, and `docs/BUILD_PLAN.md` for requirements, release gates, and the cloud-build plan. No installable APK has been produced yet.
+The next engineering milestone is to validate the Expo dependency matrix and build an Android preview APK. After that, implement and physically test authenticated, encrypted peer pairing and sync before calling household sharing complete.
+
+## Build configuration
+
+- Expo SDK 58 stable line.
+- EAS preview profile produces an Android APK (buildType: apk).
+- Android application ID: com.aadilkhan.smartgrocery.
+- iOS bundle ID: com.aadilkhan.smartgrocery.
+
+To build after the EAS project is initialized and the Expo CLI is authenticated:
+
+```bash
+npx eas-cli build --platform android --profile preview
+```
+
+A normal iPhone installation / TestFlight distribution requires Apple signing credentials; TestFlight distribution requires Apple Developer Program membership.
+
+## Privacy
+
+The app does not send grocery data to a hosted database. The current increment stores the list on the device using AsyncStorage. Do not put Expo tokens, signing credentials, pairing secrets, or private keys in this repository.
