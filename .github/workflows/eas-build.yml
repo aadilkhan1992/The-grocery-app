@@ -38,4 +38,4 @@ jobs:
         run: npm run typecheck
 
       - name: Start Android APK cloud build
-        run: eas build --platform android --profile preview --non-interactive --no-wait
+        run: eas build --platform android --profile preview --non-interactive --wait
